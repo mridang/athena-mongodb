@@ -27,15 +27,22 @@ jobs:
       - name: Resolve classpath
         run: |
           mkdir -p build
-          cat > build/cp.init.gradle <<'EOF'
-          allprojects {
-            tasks.register("printCp") {
-              doLast { new File(rootDir, "build/classpath.txt").text = project.sourceSets.main.compileClasspath.asPath }
-            }
-          }
-          EOF
-          chmod +x gradlew
-          ./gradlew -I build/cp.init.gradle printCp -q --no-daemon
+          cat > build/pom.xml <<'POM'
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>x</groupId><artifactId>x</artifactId><version>1</version>
+            <dependencies>
+              <dependency><groupId>com.amazonaws</groupId><artifactId>aws-athena-federation-sdk</artifactId><version>2023.35.2</version></dependency>
+              <dependency><groupId>org.apache.arrow</groupId><artifactId>arrow-vector</artifactId><version>13.0.0</version></dependency>
+              <dependency><groupId>org.apache.arrow</groupId><artifactId>arrow-memory-core</artifactId><version>13.0.0</version></dependency>
+              <dependency><groupId>org.mongodb</groupId><artifactId>mongodb-driver-sync</artifactId><version>4.10.2</version></dependency>
+              <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>2.0.7</version></dependency>
+              <dependency><groupId>org.apache.commons</groupId><artifactId>commons-collections4</artifactId><version>4.4</version></dependency>
+            </dependencies>
+          </project>
+          POM
+          mvn -q -f build/pom.xml dependency:build-classpath -Dmdep.outputFile=classpath.txt
+          mv build/classpath.txt build/classpath.txt 2>/dev/null || true
 
       - name: Generate Docs
         run: |
