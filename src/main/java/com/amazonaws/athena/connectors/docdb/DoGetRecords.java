@@ -144,7 +144,7 @@ public interface DoGetRecords {
 
     Map<String, String> getConfig();
 
-    int getBatchSize();
+    long getBatchSize();
 
     MongoClient getOrCreateConn(Split split);
 

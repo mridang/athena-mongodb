@@ -83,7 +83,7 @@ public class DocDBRecordHandler extends RecordHandler implements DoGetRecords {
     }
 
     @Override
-    public int getBatchSize() {
+    public long getBatchSize() {
         return Optional.ofNullable(System.getenv("MONGO_QUERY_BATCH_SIZE"))
                 .map(Integer::parseInt)
                 .orElse(100);

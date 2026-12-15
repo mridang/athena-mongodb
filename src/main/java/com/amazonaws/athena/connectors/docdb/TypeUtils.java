@@ -46,7 +46,7 @@ public class TypeUtils {
      * @return The coerced value.
      */
     @SuppressWarnings("ConstantValue")
-    public static Object coerce(Field field, Object origVal) {
+    public static String coerce(Field field, Object origVal) {
         if (origVal == null) {
             return origVal;
         }

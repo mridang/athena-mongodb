@@ -49,7 +49,7 @@ public class GlobHandler implements Function<String, String>, BiPredicate<String
                 .orElse(false);
     }
 
-    public Collection<String> getFields(String tableName) {
+    public Collection<String> getInferredFields(String tableName) {
         return this.collectionConfigs.stream()
                 .filter(collectionConfig -> collectionConfig.test(tableName))
                 .findFirst()
@@ -57,7 +57,7 @@ public class GlobHandler implements Function<String, String>, BiPredicate<String
                 .orElse(Collections.emptySet());
     }
 
-    public boolean isMultiTenant(String tableName) {
+    boolean isMultiTenant(String tableName) {
         if (this.collectionConfigs.stream().anyMatch(collectionConfig -> collectionConfig.test(tableName))) {
             logger.info("Table {} is a multi-tenant collection", tableName);
             return true;

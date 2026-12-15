@@ -122,7 +122,7 @@ public class DocDBMetadataHandler extends AbstractMetadataHandler implements DoL
      * env variable exists we fall back to the default env variable defined by DEFAULT_DOCDB.
      */
     @Override
-    public String getConnStr(MetadataRequest request) {
+    public String getConnStr(String catalogName) {
         String conStr = configOptions.get(request.getCatalogName());
         if (conStr == null) {
             logger.info("No environment variable found for catalog {} , using default {}", request.getCatalogName(), DEFAULT_DOCDB);

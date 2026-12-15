@@ -89,7 +89,7 @@ public final class QueryUtils {
      * @param schema The schema containing the requested projection.
      * @return A Document matching the requested field projections.
      */
-    public static Document makeProjection(Schema schema) {
+    public static java.util.Map<String, Integer> makeProjection(Schema schema) {
         Document output = new Document();
         for (Field field : schema.getFields()) {
             output.append(field.getName(), 1);
@@ -125,7 +125,7 @@ public final class QueryUtils {
      * @return A Document describing the constraint for pushing down into DocumentDB.
      */
     @SuppressWarnings({"MismatchedQueryAndUpdateOfCollection", "ModifiedButNotUsed"})
-    public static Document makePredicate(Field field, ValueSet constraint) {
+    public static Document makeConstraintPredicate(Field field, ValueSet constraint) {
         String name = field.getName();
 
         if (constraint.isNone()) {
