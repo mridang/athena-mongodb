@@ -1,0 +1,35 @@
+{
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "@semantic-release/release-notes-generator",
+    [
+      "@semantic-release/exec",
+      {
+        "prepareCmd": "./gradlew build -Pversion=${nextRelease.version}"
+      }
+    ],
+    "gradle-semantic-release-plugin",
+    [
+      "@semantic-release/github",
+      {
+        "assets": [
+          {
+            "path": "build/distributions/athena-mongodb.zip"
+          },
+          {
+            "path": "template.yaml"
+          }
+        ]
+      }
+    ],
+    [
+      "@semantic-release/git",
+      {
+        "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}",
+        "assets": [
+            "gradle.properties"
+          ]
+      }
+    ]
+  ]
+}
