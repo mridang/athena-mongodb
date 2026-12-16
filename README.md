@@ -16,7 +16,7 @@ connector also supports multi-tenant collections: collections such as
 - Credentials from AWS Secrets Manager
 - Encrypted spill to S3 for large results
 - Optional reads from replica set members in the same availability zone
-- Java 21 on arm64, with Lambda SnapStart
+- Java 25 runtime on arm64, with Lambda SnapStart
 - Snappy, zlib and Zstandard wire compression
 
 ## Deploying

@@ -5,14 +5,16 @@ plugins {
     id "jacoco"
 	id "pmd"
 	id "checkstyle"
-    id 'java'
+    id 'maven-publish'
+	id 'java'
+	id 'io.github.mridang.gradle.missinglink' version '1.3.1'
     id 'com.diffplug.spotless' version '7.0.2'
     id "net.ltgt.errorprone" version "4.1.0"
 	id "net.ltgt.nullaway" version "2.2.0"
     id "com.github.spotbugs" version "6.1.3"
 }
 
-group = 'io.github.mridang'
+group = 'io.github.mridang.gradle'
 version = project.findProperty("version") ?: "0.0.0"
 
 repositories {
@@ -180,6 +182,59 @@ tasks.register('buildZip', Zip) {
 	}
 }
 
+// jcl-over-slf4j provides the same classes, so only one of the two can be on the classpath.
+configurations.configureEach {
+	exclude group: 'commons-logging', module: 'commons-logging'
+}
+
+missingLink {
+	// https://github.com/mridang/gradle-missinglink/issues/57
+	excludeDependencies = ['com.google.protobuf:protobuf-bom']
+}
+
+// Packages of optional dependencies that the libraries probe for and that are not shipped.
+tasks.named('missingLinkCheck') {
+	ignoreDestinationPackages = [
+		'com.amazonaws.auth',
+		'com.mongodb.internal.crypt.capi',
+		'com.mongodb.observability.micrometer',
+		'io.micrometer.common',
+		'io.micrometer.observation',
+		'io.micrometer.observation.transport',
+		'io.micrometer.tracing',
+		'io.micrometer.tracing.handler',
+		'io.netty.internal.tcnative',
+		'io.netty.util.internal.logging',
+		'jnr.unixsocket',
+		'org.apache.log4j',
+		'org.apache.logging.log4j',
+		'org.apache.logging.log4j.spi',
+		'org.bouncycastle.openssl',
+		'org.bouncycastle.openssl.jcajce',
+		'org.bouncycastle.pkcs',
+		'org.bson.codecs.kotlin',
+		'org.bson.codecs.kotlinx',
+		'org.conscrypt',
+		'org.eclipse.jetty.alpn',
+		'org.eclipse.jetty.npn',
+		'software.amazon.awssdk.crt',
+		'software.amazon.awssdk.crt.auth.credentials',
+		'software.amazon.awssdk.crt.auth.signing',
+		'software.amazon.awssdk.crt.checksums',
+		'software.amazon.awssdk.crt.http',
+		'software.amazon.awssdk.crt.io',
+		'software.amazon.awssdk.crt.s3',
+	]
+}
+
 assemble {
 	dependsOn buildZip
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+        }
+    }
 }

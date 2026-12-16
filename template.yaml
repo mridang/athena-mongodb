@@ -57,7 +57,7 @@ Resources:
       Description: Amazon Athena federated query connector for MongoDB
       Handler: io.github.mridang.athena.mongodb.MongoCompositeHandler
       CodeUri: build/distributions/athena-mongodb.zip
-      Runtime: java21
+      Runtime: java25
       Architectures: [arm64]
       MemorySize: 3008
       Timeout: 900

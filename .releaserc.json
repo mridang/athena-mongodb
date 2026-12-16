@@ -5,7 +5,8 @@
     [
       "@semantic-release/exec",
       {
-        "prepareCmd": "./gradlew build -Pversion=${nextRelease.version}"
+        "prepareCmd": "./gradlew build",
+        "publishCmd": "./gradlew publish"
       }
     ],
     "gradle-semantic-release-plugin",
