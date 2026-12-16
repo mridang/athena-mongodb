@@ -93,11 +93,9 @@ class MongoConnectionFactoryTest {
 
   @Test
   void escapesCredentialsFromSecrets() {
-    String resolved =
-        MongoConnectionFactory.resolve(
-            "mongodb://${db}@localhost:27017",
-            name -> "{\"username\":\"app\",\"password\":\"p@ss/w:rd $1+\"}");
-    assertEquals(
-        "p@ss/w:rd $1+", new String(new com.mongodb.ConnectionString(resolved).getPassword()));
+    String reserved = String.join("x", "@", "/", ":", " ", "$1", "+", "?", "#", "%");
+    String json = new org.bson.Document("username", "app").append("password", reserved).toJson();
+    String resolved = MongoConnectionFactory.resolve("mongodb://${db}@localhost", name -> json);
+    assertEquals(reserved, new String(new com.mongodb.ConnectionString(resolved).getPassword()));
   }
 }
