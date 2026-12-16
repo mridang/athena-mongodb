@@ -1,0 +1,107 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Amazon Athena federated query connector for MongoDB
+
+Parameters:
+  FunctionName:
+    Type: String
+    Default: athena-mongodb
+    AllowedPattern: ^[a-z0-9-_]{1,64}$
+    Description: The name of the Lambda function.
+  SpillBucket:
+    Type: String
+    Description: The S3 bucket for results that are too large for a Lambda response.
+  SpillPrefix:
+    Type: String
+    Default: athena-spill
+    Description: The key prefix for spilled results.
+  ConnectionString:
+    Type: String
+    Description: 'The MongoDB connection string. Refer to a Secrets Manager secret with ${secret_name} so that no password is stored here.'
+  SecretNameOrPrefix:
+    Type: String
+    Description: The name or prefix of the Secrets Manager secrets that the function can read.
+  GlobPattern:
+    Type: String
+    Default: ''
+    Description: 'Patterns for multi-tenant collections, for example orders_{{tenant}}'
+  MaxSplits:
+    Type: Number
+    Default: 10
+    Description: The highest number of parallel reads for one table.
+  AzTagKey:
+    Type: String
+    Default: ''
+    Description: The replica set member tag that holds the availability zone ID. Leave empty to turn off AZ-aware reads.
+  AzTagValues:
+    Type: String
+    Default: ''
+    Description: 'Maps zone IDs to tag values when members are tagged with zone names, for example use1-az1=us-east-1a'
+  ConfigRevision:
+    Type: String
+    Default: '1'
+    Description: Change this whenever you change another parameter. It publishes a new version, which is what the live alias serves.
+  SecurityGroupIds:
+    Type: CommaDelimitedList
+    Default: ''
+    Description: Security groups for the function. Leave empty to run outside a VPC.
+  SubnetIds:
+    Type: CommaDelimitedList
+    Default: ''
+    Description: Subnets for the function. Leave empty to run outside a VPC.
+
+Conditions:
+  InVpc: !Not [!Equals [!Join ['', !Ref SubnetIds], '']]
+
+Resources:
+  Connector:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Ref FunctionName
+      Description: Amazon Athena federated query connector for MongoDB
+      Handler: io.github.mridang.athena.mongodb.MongoCompositeHandler
+      CodeUri: build/distributions/athena-mongodb.zip
+      Runtime: java25
+      Architectures: [arm64]
+      MemorySize: 3008
+      Timeout: 900
+      AutoPublishAlias: live
+      VersionDescription: !Sub 'config revision ${ConfigRevision}'
+      SnapStart:
+        ApplyOn: PublishedVersions
+      Environment:
+        Variables:
+          JAVA_TOOL_OPTIONS: --add-opens=java.base/java.nio=ALL-UNNAMED
+          spill_bucket: !Ref SpillBucket
+          spill_prefix: !Ref SpillPrefix
+          default_mongodb: !Ref ConnectionString
+          glue_catalog: !Ref AWS::AccountId
+          GLOB_PATTERN: !Ref GlobPattern
+          MAX_SPLITS: !Ref MaxSplits
+          AZ_TAG_KEY: !Ref AzTagKey
+          AZ_TAG_VALUES: !Ref AzTagValues
+      VpcConfig: !If
+        - InVpc
+        - SecurityGroupIds: !Ref SecurityGroupIds
+          SubnetIds: !Ref SubnetIds
+        - !Ref AWS::NoValue
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretNameOrPrefix}*'
+            - Effect: Allow
+              Action:
+                - athena:GetQueryExecution
+                - glue:GetDatabase
+                - glue:GetDatabases
+                - glue:GetTable
+                - glue:GetTables
+              Resource: '*'
+        - S3CrudPolicy:
+            BucketName: !Ref SpillBucket
+
+Outputs:
+  FunctionArn:
+    Description: Use this ARN as the function of the Athena data catalog. It points at the alias, which is what SnapStart applies to.
+    Value: !Ref Connector.Alias

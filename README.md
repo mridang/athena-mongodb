@@ -1,92 +1,146 @@
-# MongoDB connector for Athena Federation
+# MongoDB connector for Amazon Athena
 
-An enhanced version of the DocDB connector for AWS Athena.
+This connector lets you query MongoDB with SQL from Amazon Athena. It runs as
+an AWS Lambda function and uses the official MongoDB Java driver.
 
-This project was started as the current DocDB connector for AWS Athena did
-not support multi-tenant collections.
+AWS publishes a connector for DocumentDB, but not one for MongoDB. This
+connector also supports multi-tenant collections: collections such as
+`orders_1`, `orders_2` and `orders_3` appear as a single table.
 
-A few of the places I've worked at used tenant-specific collections e.g `Product_1`, `Product_2`
+## Features
 
-This connector adds support for multi-tenant collections by providing a "view" of all
-underlying multi-tenant collections.
-
-Other improvements include:
-
-* An improved test suite backed by a MongoDB test-container as the previous one heavily relied on mocks and stubs
-* Support for AWS Lambda Snapstart as this is now supported on Lambda.
-* Support for the ARM64 architecture as the previous implementation used x86_64.
-* Support for Zstandard and Zlib compression as this requires shared libraries such as libzstd and libgzip to be bundled.
-* Enhanced logging and improved configuration as the previous implementation did not expose tunable sampling parameters
-* Improved startup performance by switching the GC mode. https://aws.amazon.com/blogs/compute/optimizing-aws-lambda-function-performance-for-java/
+- Multi-tenant tables, with columns taken from the collection names
+- Parallel reads, with up to `MAX_SPLITS` splits for each table
+- Filter, projection and `LIMIT` pushdown
+- Schema inference from a random sample of documents, or a schema from AWS Glue
+- Credentials from AWS Secrets Manager
+- Encrypted spill to S3 for large results
+- Optional reads from replica set members in the same availability zone
+- Java 25 runtime on arm64, with Lambda SnapStart
+- Zstandard, Snappy or zlib wire compression, on by default
+- Native MongoDB filters through query passthrough
 
 ## Deploying
 
-Unfortunately, the connector is not available in any public Maven repositories except the GitHub Package Registry.
-For more information on how to install packages from the GitHub Package
-Registry, [https://docs.github.com/en/packages/guides/configuring-gradle-for-use-with-github-packages#installing-a-package][see the GitHub docs]
+You need the AWS SAM CLI and an S3 bucket for spilled results.
 
-The MongoDB connector for AWS Athena can be deployed using the provided
-Cloudformation template.
+1. Build the deployment package.
 
-The template when deployed will create a Lambda function which can then be
-configured for use by AWS Athena. More information can be found here:
+   ```bash
+   devbox run -- ./gradlew buildZip
+   ```
 
-https://docs.aws.amazon.com/athena/latest/ug/connect-to-a-data-source-lambda.html
+2. Deploy the template. SAM asks you for the parameters.
 
-#### Enabling compression
+   ```bash
+   sam deploy --guided
+   ```
 
-You can enable a driver option to compress messages which reduces the amount of
-data passed over the network between the replica set and your application.
+3. Create an Athena data catalog of type Lambda. Use the `FunctionArn` output
+   of the stack as its function. That ARN points at the `live` alias, because
+   SnapStart applies only to published versions.
 
-The driver supports the following algorithms:
+   The users or roles that run queries need `lambda:InvokeFunction` on the
+   alias ARN. A grant on the ARN without `:live` is not enough.
 
-* Snappy: available in MongoDB 3.4 and later.
-* Zlib: available in MongoDB 3.6 and later.
-* Zstandard: available in MongoDB 4.2 and later.
+4. Query a collection.
 
-If you specify multiple compression algorithms, the driver selects the
-first one in the list supported by the instance to which it is connected.
+   ```sql
+   SELECT * FROM "my_catalog"."shop"."orders_tenant" WHERE tenant = '42'
+   ```
 
-You can enable compression for the connection to your instance by specifying
-the algorithms by adding the parameter to your connection string.
+If you change a parameter later, also change `ConfigRevision`. Lambda versions
+are immutable, so without a new version the `live` alias keeps the old values.
 
-`"mongodb+srv://<user>:<password>@<cluster-url>/?compressors=snappy,zlib,zstd"`
+## Credentials
 
-#### Parameters
+Store the user name and password in Secrets Manager as JSON with the keys
+`username` and `password`. Refer to the secret by name in the connection
+string. The connector replaces the reference with the credentials.
 
-* `SCHEMA_INFERENCE_NUM_DOCS`: Defines the number of documents that should be
-  sampled to infer the schema. Default `10`.
-* `MONGO_QUERY_BATCH_SIZE`: Defines the number of documents to fetch from MongoDB
-  in every batch. Default `100`.
-* `GLOB_PATTERN`: Defines how collections should be coalesced together
-  when multi-tenant support is required. The glob pattern is a valid regex with
-  the leading and trailing regex anchor characters omitted i.e. `$` and `^`.
-  If you have multi-tenant collections in the form
+```text
+mongodb://${my-secret}@mongo.internal:27017/?authSource=admin&compressors=zstd
+```
 
-## Caveats
+## Multi-tenant collections
 
-The current implementation does not support parallel scans across multi-tenant
-collections.
+Set `GLOB_PATTERN` to the shape of your collection names. A placeholder in
+double braces matches letters and digits. Separate several patterns with `;`.
 
-A benefit of having multi-tenant collections is that you can parallise your query.
-Assuming you have a 100 collections called `foo_<id>` (where `<id>` denotes the
-tenant) - running a query like `SELECT * FROM foo_id` from Athena will result in
-a 100 sequential queries being made.
+| Pattern                  | Collections                  | Table              | Extra columns  |
+| ------------------------ | ---------------------------- | ------------------ | -------------- |
+| `orders_{{tenant}}`      | `orders_1`, `orders_42`      | `orders_tenant`    | `tenant`       |
+| `events_{{shop}}_{{yr}}` | `events_acme_2026`           | `events_shop_yr`   | `shop`, `yr`   |
 
-Adding support for partitioning to the lambda would enable you to parallelize by a
-factor of "n". You would not run a 100 parallel scans as that would trash your
-replica set.
+A filter on an extra column removes collections before they are read. For
+example, `WHERE tenant = '42'` reads only `orders_42`.
 
-In the event that these are needed, upstream pull-requests are welcomed.
+## Configuration
 
-## Authors
+Set these as environment variables on the Lambda function.
 
-* Mridang Agarwalla <mridang.agarwalla@gmail.com>
-* Palantir Technologies
-* Amazon Web Services
+| Variable                        | Default | Description                                                     |
+| ------------------------------- | ------- | --------------------------------------------------------------- |
+| `default_mongodb`               |         | Connection string. A variable named after a catalog overrides it. |
+| `spill_bucket`                  |         | S3 bucket for large results.                                    |
+| `spill_prefix`                  |         | Key prefix in that bucket.                                      |
+| `GLOB_PATTERN`                  |         | Patterns for multi-tenant collections.                          |
+| `MAX_SPLITS`                    | `10`    | Highest number of parallel reads for one table.                 |
+| `SCHEMA_INFERENCE_NUM_DOCS`     | `100`   | Documents sampled from each collection to infer columns.        |
+| `MONGO_QUERY_BATCH_SIZE`        | `1000`  | Documents fetched from MongoDB in each batch.                   |
+| `AZ_TAG_KEY`                    |         | Replica set tag that holds the availability zone ID.            |
+| `disable_projection_and_casing` | `false` | Match Glue columns to document fields without regard to case.   |
 
-## License
+## Native queries
 
-Apache-2.0 License
+Set `enable_query_passthrough` to `true` to run a MongoDB filter as it is. This
+is off by default, because a filter can contain server-side JavaScript.
 
-[see the GitHub docs]: https://docs.github.com/en/packages/guides/configuring-gradle-for-use-with-github-packages#installing-a-package
+```sql
+SELECT * FROM TABLE(my_catalog.system.query(
+  DATABASE => 'shop',
+  COLLECTION => 'orders_42',
+  FILTER => '{total: {$gt: 100}}'))
+```
+
+## Schemas
+
+If a Glue table with the property `mongodb-metadata-flag` exists for a table,
+the connector uses its columns. If not, the connector samples documents and
+widens the types that it sees: `int` and `long` become `bigint`, integers and
+doubles become `double`, and types that cannot be combined become `varchar`.
+
+## AZ-aware reads
+
+Lambda reports the ID of its availability zone, for example `use1-az1`. If you
+tag your replica set members with their zone ID and set `AZ_TAG_KEY` to the
+name of that tag, the connector prefers a member in its own zone. If no member
+matches, it reads from any member. These reads can go to a secondary, so the
+results can be slightly stale.
+
+Atlas tags its members with zone names such as `us-east-1a`, and zone names map
+to zone IDs differently in each AWS account. Set `AZ_TAG_VALUES` to the mapping
+for your account, for example `use1-az1=us-east-1a,use1-az2=us-east-1b`.
+
+## Limitations
+
+- The connector is tested locally against MongoDB 8, the Lambda Java 21 image
+  and AWS Emulator. It is not tested against Athena itself.
+- SnapStart needs Athena to call the `live` alias. That Athena accepts an alias
+  ARN for a data catalog is not verified.
+- A filter on a column that holds mixed types in MongoDB can miss documents,
+  because MongoDB compares values by type.
+
+## Development
+
+```bash
+devbox run -- ./gradlew check
+```
+
+The tests start MongoDB with Testcontainers, so Docker must be running.
+
+## Credits
+
+Based on the DocumentDB connector from
+[aws-athena-query-federation](https://github.com/awslabs/aws-athena-query-federation)
+(Apache-2.0), with parts attributed to Presto. Written by Mridang Agarwalla.

@@ -1,5 +1,5 @@
 <FindBugsFilter>
-    <Match>
-        <Source name="~.*\.scala"/>
-    </Match>
+	<Match>
+		<Source name="~.*\.scala"/>
+	</Match>
 </FindBugsFilter>

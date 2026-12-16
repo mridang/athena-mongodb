@@ -1,54 +1,54 @@
 <?xml version="1.0"?>
 <!DOCTYPE module [
-        <!-- declaration of the root element and its attributes -->
-        <!ELEMENT module (module|property|metadata|message)*>
-        <!ATTLIST module name NMTOKEN #REQUIRED>
+	<!-- declaration of the root element and its attributes -->
+	<!ELEMENT module (module|property|metadata|message)*>
+	<!ATTLIST module name NMTOKEN #REQUIRED>
 
-        <!ELEMENT property EMPTY>
-        <!ATTLIST property
-                name NMTOKEN #REQUIRED
-                value CDATA #REQUIRED
-                default CDATA #IMPLIED
-                >
+	<!ELEMENT property EMPTY>
+	<!ATTLIST property
+		name NMTOKEN #REQUIRED
+		value CDATA #REQUIRED
+		default CDATA #IMPLIED
+		>
 
-        <!--
+	<!--
 
-           Used to store metadata in the Checkstyle configuration file. This
-           information is ignored by Checkstyle. This may be useful if you want to
-           store plug-in specific information.
+	   Used to store metadata in the Checkstyle configuration file. This
+	   information is ignored by Checkstyle. This may be useful if you want to
+	   store plug-in specific information.
 
-           To avoid name clashes between different tools/plug-ins you are *strongly*
-           encouraged to prefix all names with your domain name. For example, use the
-           name "com.mycompany.parameter" instead of "parameter".
+	   To avoid name clashes between different tools/plug-ins you are *strongly*
+	   encouraged to prefix all names with your domain name. For example, use the
+	   name "com.mycompany.parameter" instead of "parameter".
 
-           The prefix "com.puppycrawl." is reserved for Checkstyle.
+	   The prefix "com.puppycrawl." is reserved for Checkstyle.
 
-        -->
+	-->
 
-        <!ELEMENT metadata EMPTY>
-        <!ATTLIST metadata
-                name NMTOKEN #REQUIRED
-                value CDATA #REQUIRED
-                >
+	<!ELEMENT metadata EMPTY>
+	<!ATTLIST metadata
+		name NMTOKEN #REQUIRED
+		value CDATA #REQUIRED
+		>
 
-        <!--
-           Can be used to replaced some generic Checkstyle messages with a custom
-           messages.
+	<!--
+	   Can be used to replace some generic Checkstyle messages with a custom
+	   messages.
 
-           The 'key' attribute specifies for which actual Checkstyle message the
-           replacing should occur, look into Checkstyle's message.properties for
-           the according message keys.
+	   The 'key' attribute specifies for which actual Checkstyle message the
+	   replacing should occur, look into Checkstyle's message.properties for
+	   the according message keys.
 
-           The 'value' attribute defines the custom message patterns including
-           message parameter placeholders as defined in the original Checkstyle
-           messages (again see message.properties for reference).
-        -->
-        <!ELEMENT message EMPTY>
-        <!ATTLIST message
-                key NMTOKEN #REQUIRED
-                value CDATA #REQUIRED
-                >
-        ]>
+	   The 'value' attribute defines the custom message patterns including
+	   message parameter placeholders as defined in the original Checkstyle
+	   messages (again see message.properties for reference).
+	-->
+	<!ELEMENT message EMPTY>
+	<!ATTLIST message
+		key NMTOKEN #REQUIRED
+		value CDATA #REQUIRED
+		>
+	]>
 
 <!--
   Checkstyle configuration that checks the sun coding conventions from:
@@ -67,141 +67,141 @@
 -->
 
 <module name="Checker">
-    <!--
-        If you set the basedir property below, then all reported file
-        names will be relative to the specified directory. See
-        https://checkstyle.sourceforge.net/5.x/config.html#Checker
-        <property name="basedir" value="${basedir}"/>
-    -->
+	<!--
+		If you set the basedir property below, then all reported file
+		names will be relative to the specified directory. See
+		https://checkstyle.sourceforge.net/5.x/config.html#Checker
+		<property name="basedir" value="${basedir}"/>
+	-->
 
-    <property name="fileExtensions" value="java, properties, xml"/>
+	<property name="fileExtensions" value="java, properties, xml"/>
 
-    <!-- Checks that a package-info.java file exists for each package.     -->
-    <!-- See https://checkstyle.sf.net/config_javadoc.html#JavadocPackage -->
-    <module name="JavadocPackage"/>
+	<!-- Checks that a package-info.java file exists for each package.     -->
+	<!-- See https://checkstyle.sf.net/config_javadoc.html#JavadocPackage -->
+	<module name="JavadocPackage"/>
 
-    <!-- Checks whether files end with a new line.                        -->
-    <!-- See https://checkstyle.sf.net/config_misc.html#NewlineAtEndOfFile -->
-    <module name="NewlineAtEndOfFile"/>
+	<!-- Checks whether files end with a new line.                        -->
+	<!-- See https://checkstyle.sf.net/config_misc.html#NewlineAtEndOfFile -->
+	<module name="NewlineAtEndOfFile"/>
 
-    <!-- Checks that property files contain the same keys.         -->
-    <!-- See https://checkstyle.sf.net/config_misc.html#Translation -->
-    <module name="Translation"/>
+	<!-- Checks that property files contain the same keys.         -->
+	<!-- See https://checkstyle.sf.net/config_misc.html#Translation -->
+	<module name="Translation"/>
 
-    <!-- Checks for Size Violations.                    -->
-    <!-- See https://checkstyle.sf.net/config_sizes.html -->
-    <module name="FileLength"/>
+	<!-- Checks for Size Violations.                    -->
+	<!-- See https://checkstyle.sf.net/config_sizes.html -->
+	<module name="FileLength"/>
 
-    <!-- Checks for whitespace                               -->
-    <!-- See https://checkstyle.sf.net/config_whitespace.html -->
-    <module name="FileTabCharacter"/>
+	<!-- Checks for whitespace                               -->
+	<!-- See https://checkstyle.sf.net/config_whitespace.html -->
+	<module name="FileTabCharacter"/>
 
-    <!-- Miscellaneous other checks.                   -->
-    <!-- See https://checkstyle.sf.net/config_misc.html -->
-    <module name="RegexpSingleline">
-        <property name="format" value="\s+$"/>
-        <property name="minimum" value="0"/>
-        <property name="maximum" value="0"/>
-        <property name="message" value="Line has trailing spaces."/>
-    </module>
+	<!-- Miscellaneous other checks.                   -->
+	<!-- See https://checkstyle.sf.net/config_misc.html -->
+	<module name="RegexpSingleline">
+		<property name="format" value="\s+$"/>
+		<property name="minimum" value="0"/>
+		<property name="maximum" value="0"/>
+		<property name="message" value="Line has trailing spaces."/>
+	</module>
 
-    <!-- Checks for Headers                                -->
-    <!-- See https://checkstyle.sf.net/config_header.html   -->
-    <!-- <module name="Header"> -->
-    <!--   <property name="headerFile" value="${checkstyle.header.file}"/> -->
-    <!--   <property name="fileExtensions" value="java"/> -->
-    <!-- </module> -->
+	<!-- Checks for Headers                                -->
+	<!-- See https://checkstyle.sf.net/config_header.html   -->
+	<!-- <module name="Header"> -->
+	<!--   <property name="headerFile" value="${checkstyle.header.file}"/> -->
+	<!--   <property name="fileExtensions" value="java"/> -->
+	<!-- </module> -->
 
-    <module name="TreeWalker">
+	<module name="TreeWalker">
 
-        <!-- Checks for Javadoc comments.                     -->
-        <!-- See https://checkstyle.sf.net/config_javadoc.html -->
-        <module name="JavadocMethod"/>
-        <module name="JavadocType"/>
-        <module name="JavadocVariable"/>
-        <module name="JavadocStyle"/>
+		<!-- Checks for Javadoc comments.                     -->
+		<!-- See https://checkstyle.sf.net/config_javadoc.html -->
+		<module name="JavadocMethod"/>
+		<module name="JavadocType"/>
+		<module name="JavadocVariable"/>
+		<module name="JavadocStyle"/>
 
-        <!-- Checks for Naming Conventions.                  -->
-        <!-- See https://checkstyle.sf.net/config_naming.html -->
-        <module name="ConstantName"/>
-        <module name="LocalFinalVariableName"/>
-        <module name="LocalVariableName"/>
-        <module name="MemberName"/>
-        <module name="MethodName"/>
-        <module name="PackageName"/>
-        <module name="ParameterName"/>
-        <module name="StaticVariableName"/>
-        <module name="TypeName"/>
+		<!-- Checks for Naming Conventions.                  -->
+		<!-- See https://checkstyle.sf.net/config_naming.html -->
+		<module name="ConstantName"/>
+		<module name="LocalFinalVariableName"/>
+		<module name="LocalVariableName"/>
+		<module name="MemberName"/>
+		<module name="MethodName"/>
+		<module name="PackageName"/>
+		<module name="ParameterName"/>
+		<module name="StaticVariableName"/>
+		<module name="TypeName"/>
 
-        <!-- Checks for imports                              -->
-        <!-- See https://checkstyle.sf.net/config_import.html -->
-        <module name="AvoidStarImport"/>
-        <module name="IllegalImport"/> <!-- defaults to sun.* packages -->
-        <module name="RedundantImport"/>
-        <module name="UnusedImports">
-            <property name="processJavadoc" value="false"/>
-        </module>
+		<!-- Checks for imports                              -->
+		<!-- See https://checkstyle.sf.net/config_import.html -->
+		<module name="AvoidStarImport"/>
+		<module name="IllegalImport"/> <!-- defaults to sun.* packages -->
+		<module name="RedundantImport"/>
+		<module name="UnusedImports">
+			<property name="processJavadoc" value="false"/>
+		</module>
 
-        <!-- Checks for Size Violations.                    -->
-        <!-- See https://checkstyle.sf.net/config_sizes.html -->
-        <module name="LineLength"/>
-        <module name="MethodLength"/>
-        <module name="ParameterNumber"/>
+		<!-- Checks for Size Violations.                    -->
+		<!-- See https://checkstyle.sf.net/config_sizes.html -->
+		<module name="LineLength"/>
+		<module name="MethodLength"/>
+		<module name="ParameterNumber"/>
 
-        <!-- Checks for whitespace                               -->
-        <!-- See https://checkstyle.sf.net/config_whitespace.html -->
-        <module name="EmptyForIteratorPad"/>
-        <module name="GenericWhitespace"/>
-        <module name="MethodParamPad"/>
-        <module name="NoWhitespaceAfter"/>
-        <module name="NoWhitespaceBefore"/>
-        <module name="OperatorWrap"/>
-        <module name="ParenPad"/>
-        <module name="TypecastParenPad"/>
-        <module name="WhitespaceAfter"/>
-        <module name="WhitespaceAround"/>
+		<!-- Checks for whitespace                               -->
+		<!-- See https://checkstyle.sf.net/config_whitespace.html -->
+		<module name="EmptyForIteratorPad"/>
+		<module name="GenericWhitespace"/>
+		<module name="MethodParamPad"/>
+		<module name="NoWhitespaceAfter"/>
+		<module name="NoWhitespaceBefore"/>
+		<module name="OperatorWrap"/>
+		<module name="ParenPad"/>
+		<module name="TypecastParenPad"/>
+		<module name="WhitespaceAfter"/>
+		<module name="WhitespaceAround"/>
 
-        <!-- Modifier Checks                                    -->
-        <!-- See https://checkstyle.sf.net/config_modifiers.html -->
-        <module name="ModifierOrder"/>
-        <module name="RedundantModifier"/>
+		<!-- Modifier Checks                                    -->
+		<!-- See https://checkstyle.sf.net/config_modifiers.html -->
+		<module name="ModifierOrder"/>
+		<module name="RedundantModifier"/>
 
-        <!-- Checks for blocks. You know, those {}'s         -->
-        <!-- See https://checkstyle.sf.net/config_blocks.html -->
-        <module name="AvoidNestedBlocks"/>
-        <module name="EmptyBlock"/>
-        <module name="LeftCurly"/>
-        <module name="NeedBraces"/>
-        <module name="RightCurly"/>
+		<!-- Checks for blocks. You know, those {}'s         -->
+		<!-- See https://checkstyle.sf.net/config_blocks.html -->
+		<module name="AvoidNestedBlocks"/>
+		<module name="EmptyBlock"/>
+		<module name="LeftCurly"/>
+		<module name="NeedBraces"/>
+		<module name="RightCurly"/>
 
-        <!-- Checks for common coding problems               -->
-        <!-- See https://checkstyle.sf.net/config_coding.html -->
-        <module name="AvoidInlineConditionals"/>
-        <module name="EmptyStatement"/>
-        <module name="EqualsHashCode"/>
-        <module name="HiddenField"/>
-        <module name="IllegalInstantiation"/>
-        <module name="InnerAssignment"/>
-        <module name="MagicNumber"/>
-        <module name="MissingSwitchDefault"/>
-        <module name="SimplifyBooleanExpression"/>
-        <module name="SimplifyBooleanReturn"/>
+		<!-- Checks for common coding problems               -->
+		<!-- See https://checkstyle.sf.net/config_coding.html -->
+		<module name="AvoidInlineConditionals"/>
+		<module name="EmptyStatement"/>
+		<module name="EqualsHashCode"/>
+		<module name="HiddenField"/>
+		<module name="IllegalInstantiation"/>
+		<module name="InnerAssignment"/>
+		<module name="MagicNumber"/>
+		<module name="MissingSwitchDefault"/>
+		<module name="SimplifyBooleanExpression"/>
+		<module name="SimplifyBooleanReturn"/>
 
-        <!-- Checks for class design                         -->
-        <!-- See https://checkstyle.sf.net/config_design.html -->
-        <module name="DesignForExtension"/>
-        <module name="FinalClass"/>
-        <module name="HideUtilityClassConstructor"/>
-        <module name="InterfaceIsType"/>
-        <module name="VisibilityModifier"/>
+		<!-- Checks for class design                         -->
+		<!-- See https://checkstyle.sf.net/config_design.html -->
+		<module name="DesignForExtension"/>
+		<module name="FinalClass"/>
+		<module name="HideUtilityClassConstructor"/>
+		<module name="InterfaceIsType"/>
+		<module name="VisibilityModifier"/>
 
-        <!-- Miscellaneous other checks.                   -->
-        <!-- See https://checkstyle.sf.net/config_misc.html -->
-        <module name="ArrayTypeStyle"/>
-        <module name="FinalParameters"/>
-        <module name="TodoComment"/>
-        <module name="UpperEll"/>
+		<!-- Miscellaneous other checks.                   -->
+		<!-- See https://checkstyle.sf.net/config_misc.html -->
+		<module name="ArrayTypeStyle"/>
+		<module name="FinalParameters"/>
+		<module name="TodoComment"/>
+		<module name="UpperEll"/>
 
-    </module>
+	</module>
 
 </module>
