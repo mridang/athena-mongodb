@@ -11,6 +11,7 @@ import com.mongodb.client.MongoDatabase;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicLong;
 import org.apache.arrow.vector.types.Types;
 import org.apache.arrow.vector.types.pojo.Field;
 import org.bson.Document;
@@ -73,8 +74,11 @@ public final class MongoRecordHandler extends RecordHandler {
         connections
             .getOrCreate(resolveWithDefaultCredentials(template))
             .getDatabase(request.getTableName().getSchemaName());
+    long remaining =
+        request.getConstraints().hasLimit() ? request.getConstraints().getLimit() : Long.MAX_VALUE;
+    AtomicLong written = new AtomicLong();
     for (String collection : collections.split("\n")) {
-      if (!checker.isQueryRunning()) {
+      if (!checker.isQueryRunning() || written.get() >= remaining) {
         return;
       }
       Map<String, String> derived = globs.valuesOf(collection);
@@ -88,7 +92,7 @@ public final class MongoRecordHandler extends RecordHandler {
               .projection(caseInsensitive ? null : QueryUtils.makeProjection(request.getSchema()))
               .batchSize(batchSize)
               .iterator()) {
-        while (cursor.hasNext() && checker.isQueryRunning()) {
+        while (written.get() < remaining && checker.isQueryRunning() && cursor.hasNext()) {
           Map<String, Object> row = asRow(cursor.next(), derived);
           spiller.writeRows(
               (block, rowNum) -> {
@@ -105,6 +109,7 @@ public final class MongoRecordHandler extends RecordHandler {
                     return 0;
                   }
                 }
+                written.incrementAndGet();
                 return 1;
               });
         }

@@ -24,6 +24,7 @@ import org.crac.Resource;
 public class MongoConnectionFactory implements Resource {
 
   static final String AZ_TAG_KEY = "AZ_TAG_KEY";
+  static final String AZ_TAG_VALUES = "AZ_TAG_VALUES";
 
   private final Map<String, MongoClient> clients = new HashMap<>();
   private final Map<String, String> env;
@@ -74,9 +75,20 @@ public class MongoConnectionFactory implements Resource {
           .ifPresent(
               id ->
                   builder.readPreference(
-                      ReadPreference.nearest(List.of(new TagSet(new Tag(key, id)), new TagSet()))));
+                      ReadPreference.nearest(
+                          List.of(new TagSet(new Tag(key, tagValue(id))), new TagSet()))));
     }
     return builder.build();
+  }
+
+  private String tagValue(String zoneId) {
+    for (String pair : env.getOrDefault(AZ_TAG_VALUES, "").split(",", -1)) {
+      String[] parts = pair.split("=", 2);
+      if (parts.length == 2 && parts[0].trim().equals(zoneId)) {
+        return parts[1].trim();
+      }
+    }
+    return zoneId;
   }
 
   @Override

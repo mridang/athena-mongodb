@@ -8,6 +8,8 @@ import com.amazonaws.athena.connector.lambda.domain.Split;
 import com.amazonaws.athena.connector.lambda.domain.TableName;
 import com.amazonaws.athena.connector.lambda.domain.predicate.ValueSet;
 import com.amazonaws.athena.connector.lambda.handlers.GlueMetadataHandler;
+import com.amazonaws.athena.connector.lambda.metadata.GetDataSourceCapabilitiesRequest;
+import com.amazonaws.athena.connector.lambda.metadata.GetDataSourceCapabilitiesResponse;
 import com.amazonaws.athena.connector.lambda.metadata.GetSplitsRequest;
 import com.amazonaws.athena.connector.lambda.metadata.GetSplitsResponse;
 import com.amazonaws.athena.connector.lambda.metadata.GetTableLayoutRequest;
@@ -19,6 +21,9 @@ import com.amazonaws.athena.connector.lambda.metadata.ListTablesRequest;
 import com.amazonaws.athena.connector.lambda.metadata.ListTablesResponse;
 import com.amazonaws.athena.connector.lambda.metadata.MetadataRequest;
 import com.amazonaws.athena.connector.lambda.metadata.glue.GlueFieldLexer;
+import com.amazonaws.athena.connector.lambda.metadata.optimizations.DataSourceOptimizations;
+import com.amazonaws.athena.connector.lambda.metadata.optimizations.OptimizationSubType;
+import com.amazonaws.athena.connector.lambda.metadata.optimizations.pushdown.LimitPushdownSubType;
 import com.amazonaws.athena.connector.lambda.security.EncryptionKeyFactory;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoDatabase;
@@ -105,6 +110,15 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
         .filter(name -> globs.belongsTo(table, name))
         .forEach(names::add);
     return List.copyOf(names);
+  }
+
+  @Override
+  public GetDataSourceCapabilitiesResponse doGetDataSourceCapabilities(
+      BlockAllocator allocator, GetDataSourceCapabilitiesRequest request) {
+    Map.Entry<String, List<OptimizationSubType>> limit =
+        DataSourceOptimizations.SUPPORTS_LIMIT_PUSHDOWN.withSupportedSubTypes(
+            LimitPushdownSubType.INTEGER_CONSTANT);
+    return new GetDataSourceCapabilitiesResponse(request.getCatalogName(), Map.ofEntries(limit));
   }
 
   @Override

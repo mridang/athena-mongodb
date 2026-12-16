@@ -46,6 +46,7 @@ class MongoRecordHandlerTest {
       new MongoDBContainer(DockerImageName.parse("mongo:8.0"));
 
   private final BlockAllocatorImpl allocator = new BlockAllocatorImpl();
+  private long limit = -1;
   private final Schema schema =
       SchemaBuilder.newBuilder()
           .addStringField("name")
@@ -96,6 +97,12 @@ class MongoRecordHandlerTest {
   @Test
   void filtersOnAColumnDerivedFromTheCollectionName() throws Exception {
     assertEquals(List.of("kate"), namesFor(Map.of("tenant", equalTo("2"))));
+  }
+
+  @Test
+  void stopsAtTheLimit() throws Exception {
+    limit = 1;
+    assertEquals(1, namesFor(Map.of()).size());
   }
 
   @Test
@@ -158,7 +165,7 @@ class MongoRecordHandlerTest {
                     new TableName("crm", "people_tenant"),
                     schema,
                     split,
-                    new Constraints(constraints, List.of(), List.of(), -1, Map.of(), null),
+                    new Constraints(constraints, List.of(), List.of(), limit, Map.of(), null),
                     1_000_000L,
                     1_000_000L));
     return response.getRecords();

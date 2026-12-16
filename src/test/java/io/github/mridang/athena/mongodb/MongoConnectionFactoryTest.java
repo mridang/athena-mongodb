@@ -45,6 +45,18 @@ class MongoConnectionFactoryTest {
   }
 
   @Test
+  void mapsTheZoneIdToTheTagValue() {
+    assertEquals(
+        ReadPreference.nearest(
+            List.of(new TagSet(new Tag("availabilityZone", "us-east-1a")), new TagSet())),
+        factory(
+                Map.of("AZ_TAG_KEY", "availabilityZone", "AZ_TAG_VALUES", "use1-az1=us-east-1a"),
+                Optional.of("use1-az1"))
+            .settings(URI)
+            .getReadPreference());
+  }
+
+  @Test
   void keepsTheDefaultWhenTheZoneIsUnknown() {
     assertEquals(
         ReadPreference.primary(),

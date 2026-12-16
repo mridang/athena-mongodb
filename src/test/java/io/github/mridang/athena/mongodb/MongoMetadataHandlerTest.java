@@ -10,6 +10,7 @@ import com.amazonaws.athena.connector.lambda.domain.TableName;
 import com.amazonaws.athena.connector.lambda.domain.predicate.Constraints;
 import com.amazonaws.athena.connector.lambda.domain.predicate.EquatableValueSet;
 import com.amazonaws.athena.connector.lambda.domain.predicate.ValueSet;
+import com.amazonaws.athena.connector.lambda.metadata.GetDataSourceCapabilitiesRequest;
 import com.amazonaws.athena.connector.lambda.metadata.GetSplitsRequest;
 import com.amazonaws.athena.connector.lambda.metadata.GetTableRequest;
 import com.amazonaws.athena.connector.lambda.metadata.ListSchemasRequest;
@@ -81,6 +82,17 @@ class MongoMetadataHandlerTest {
         mock(SecretsManagerClient.class),
         mock(AthenaClient.class),
         config);
+  }
+
+  @Test
+  void advertisesLimitPushdown() {
+    assertEquals(
+        Set.of("supports_limit_pushdown"),
+        handler
+            .doGetDataSourceCapabilities(
+                allocator, new GetDataSourceCapabilitiesRequest(IDENTITY, "q", "c"))
+            .getCapabilities()
+            .keySet());
   }
 
   @Test

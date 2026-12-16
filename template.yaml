@@ -33,6 +33,10 @@ Parameters:
     Type: String
     Default: ''
     Description: The replica set member tag that holds the availability zone ID. Leave empty to turn off AZ-aware reads.
+  AzTagValues:
+    Type: String
+    Default: ''
+    Description: 'Maps zone IDs to tag values when members are tagged with zone names, for example use1-az1=us-east-1a'
   SecurityGroupIds:
     Type: CommaDelimitedList
     Default: ''
@@ -69,6 +73,7 @@ Resources:
           GLOB_PATTERN: !Ref GlobPattern
           MAX_SPLITS: !Ref MaxSplits
           AZ_TAG_KEY: !Ref AzTagKey
+          AZ_TAG_VALUES: !Ref AzTagValues
       VpcConfig: !If
         - InVpc
         - SecurityGroupIds: !Ref SecurityGroupIds

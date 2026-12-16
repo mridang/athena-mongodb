@@ -11,7 +11,7 @@ connector also supports multi-tenant collections: collections such as
 
 - Multi-tenant tables, with columns taken from the collection names
 - Parallel reads, with up to `MAX_SPLITS` splits for each table
-- Filter and projection pushdown
+- Filter, projection and `LIMIT` pushdown
 - Schema inference from a random sample of documents, or a schema from AWS Glue
 - Credentials from AWS Secrets Manager
 - Encrypted spill to S3 for large results
@@ -96,12 +96,19 @@ doubles become `double`, and types that cannot be combined become `varchar`.
 Lambda reports the ID of its availability zone, for example `use1-az1`. If you
 tag your replica set members with their zone ID and set `AZ_TAG_KEY` to the
 name of that tag, the connector prefers a member in its own zone. If no member
-matches, it reads from any member.
+matches, it reads from any member. These reads can go to a secondary, so the
+results can be slightly stale.
+
+Atlas tags its members with zone names such as `us-east-1a`, and zone names map
+to zone IDs differently in each AWS account. Set `AZ_TAG_VALUES` to the mapping
+for your account, for example `use1-az1=us-east-1a,use1-az2=us-east-1b`.
 
 ## Limitations
 
 - The connector is tested locally against MongoDB 8, the Lambda Java 21 image
   and AWS Emulator. It is not tested against Athena itself.
+- SnapStart needs Athena to call the `live` alias. That Athena accepts an alias
+  ARN for a data catalog is not verified.
 - A filter on a column that holds mixed types in MongoDB can miss documents,
   because MongoDB compares values by type.
 
