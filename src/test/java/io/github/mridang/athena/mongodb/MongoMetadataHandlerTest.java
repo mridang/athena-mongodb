@@ -19,6 +19,7 @@ import com.amazonaws.athena.connector.lambda.security.FederatedIdentity;
 import com.amazonaws.athena.connector.lambda.security.LocalKeyFactory;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoDatabase;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -107,6 +108,23 @@ class MongoMetadataHandlerTest {
 
   @Test
   void listsTenantCollectionsAsOneTable() {
+    assertEquals(
+        Set.of(new TableName("shop", "orders_tenant"), new TableName("shop", "users")),
+        Set.copyOf(
+            handler
+                .doListTables(
+                    allocator, new ListTablesRequest(IDENTITY, "q", "c", "shop", null, -1))
+                .getTables()));
+  }
+
+  @Test
+  void doesNotListSystemCollections() {
+    try (MongoClient client = MongoClients.create(MONGO.getReplicaSetUrl())) {
+      MongoDatabase database = client.getDatabase("shop");
+      database.runCommand(new Document("profile", 2));
+      database.getCollection("users").find().first();
+      database.runCommand(new Document("profile", 0));
+    }
     assertEquals(
         Set.of(new TableName("shop", "orders_tenant"), new TableName("shop", "users")),
         Set.copyOf(

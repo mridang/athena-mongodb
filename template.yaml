@@ -37,6 +37,10 @@ Parameters:
     Type: String
     Default: ''
     Description: 'Maps zone IDs to tag values when members are tagged with zone names, for example use1-az1=us-east-1a'
+  ConfigRevision:
+    Type: String
+    Default: '1'
+    Description: Change this whenever you change another parameter. It publishes a new version, which is what the live alias serves.
   SecurityGroupIds:
     Type: CommaDelimitedList
     Default: ''
@@ -62,6 +66,7 @@ Resources:
       MemorySize: 3008
       Timeout: 900
       AutoPublishAlias: live
+      VersionDescription: !Sub 'config revision ${ConfigRevision}'
       SnapStart:
         ApplyOn: PublishedVersions
       Environment:
@@ -70,6 +75,7 @@ Resources:
           spill_bucket: !Ref SpillBucket
           spill_prefix: !Ref SpillPrefix
           default_mongodb: !Ref ConnectionString
+          glue_catalog: !Ref AWS::AccountId
           GLOB_PATTERN: !Ref GlobPattern
           MAX_SPLITS: !Ref MaxSplits
           AZ_TAG_KEY: !Ref AzTagKey

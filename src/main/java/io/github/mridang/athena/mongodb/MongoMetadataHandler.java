@@ -107,6 +107,7 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
   private List<String> collectionsOf(MongoDatabase database, String table) {
     Set<String> names = new TreeSet<>();
     database.listCollectionNames().into(new ArrayList<>()).stream()
+        .filter(name -> !name.startsWith("system."))
         .filter(name -> globs.belongsTo(table, name))
         .forEach(names::add);
     return List.copyOf(names);
@@ -135,6 +136,9 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
     client(request)
         .getDatabase(request.getSchemaName())
         .listCollectionNames()
+        .into(new ArrayList<>())
+        .stream()
+        .filter(name -> !name.startsWith("system."))
         .forEach(name -> tables.add(globs.tableFor(name)));
     return new ListTablesResponse(
         request.getCatalogName(),

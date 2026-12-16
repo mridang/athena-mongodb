@@ -39,11 +39,17 @@ You need the AWS SAM CLI and an S3 bucket for spilled results.
    of the stack as its function. That ARN points at the `live` alias, because
    SnapStart applies only to published versions.
 
+   The users or roles that run queries need `lambda:InvokeFunction` on the
+   alias ARN. A grant on the ARN without `:live` is not enough.
+
 4. Query a collection.
 
    ```sql
    SELECT * FROM "my_catalog"."shop"."orders_tenant" WHERE tenant = '42'
    ```
+
+If you change a parameter later, also change `ConfigRevision`. Lambda versions
+are immutable, so without a new version the `live` alias keeps the old values.
 
 ## Credentials
 
