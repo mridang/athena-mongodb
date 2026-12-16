@@ -2,11 +2,13 @@ package io.github.mridang.athena.mongodb;
 
 import com.amazonaws.athena.connector.lambda.data.Block;
 import com.amazonaws.athena.connector.lambda.domain.predicate.EquatableValueSet;
+import com.amazonaws.athena.connector.lambda.domain.predicate.Marker;
 import com.amazonaws.athena.connector.lambda.domain.predicate.Range;
 import com.amazonaws.athena.connector.lambda.domain.predicate.ValueSet;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -84,11 +86,11 @@ public final class QueryUtils {
       }
       Document bounds = new Document();
       if (!range.getLow().isLowerUnbounded()) {
-        boolean inclusive = range.getLow().getBound().name().equals("EXACTLY");
+        boolean inclusive = range.getLow().getBound() == Marker.Bound.EXACTLY;
         bounds.put(inclusive ? "$gte" : "$gt", convert(range.getLow().getValue()));
       }
       if (!range.getHigh().isUpperUnbounded()) {
-        boolean inclusive = range.getHigh().getBound().name().equals("EXACTLY");
+        boolean inclusive = range.getHigh().getBound() == Marker.Bound.EXACTLY;
         bounds.put(inclusive ? "$lte" : "$lt", convert(range.getHigh().getValue()));
       }
       if ("_id".equals(name) || bounds.isEmpty()) {
@@ -106,13 +108,11 @@ public final class QueryUtils {
   }
 
   private static List<Object> candidates(String name, @Nullable Object value) {
-    List<Object> candidates = new ArrayList<>();
     Object converted = convert(value);
-    candidates.add(converted);
     if ("_id".equals(name) && converted instanceof String text && ObjectId.isValid(text)) {
-      candidates.add(new ObjectId(text));
+      return List.of(text, new ObjectId(text));
     }
-    return candidates;
+    return Collections.singletonList(converted);
   }
 
   private static @Nullable Object convert(@Nullable Object value) {

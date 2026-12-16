@@ -90,7 +90,7 @@ public final class GlobHandler {
                     .forEach(name -> values.put(name, matcher.group(name)));
               }
             });
-    return values;
+    return Collections.unmodifiableMap(values);
   }
 
   private Optional<Glob> match(String collection) {

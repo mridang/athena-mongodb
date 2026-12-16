@@ -37,12 +37,16 @@ public final class TypeUtils {
       case VARCHAR -> String.valueOf(value);
       case FLOAT8 -> number == null ? null : (Object) number.doubleValue();
       case FLOAT4 -> number == null ? null : (Object) number.floatValue();
-      case INT -> number == null ? null : (Object) number.intValue();
-      case BIGINT -> number == null ? null : (Object) number.longValue();
+      case INT -> fits(number, Integer.SIZE) ? (Object) number.intValue() : null;
+      case BIGINT -> fits(number, Long.SIZE) ? (Object) number.longValue() : null;
       case DATEMILLI ->
           value instanceof BsonTimestamp time ? new Date(time.getTime() * 1_000L) : value;
       default -> value;
     };
+  }
+
+  private static boolean fits(@Nullable BigDecimal number, int bits) {
+    return number != null && number.toBigInteger().bitLength() < bits;
   }
 
   private static @Nullable BigDecimal number(Object value) {

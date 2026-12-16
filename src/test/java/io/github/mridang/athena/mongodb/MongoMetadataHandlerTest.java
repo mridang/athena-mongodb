@@ -199,4 +199,22 @@ class MongoMetadataHandlerTest {
   private GetTableRequest tableRequest(String table) {
     return new GetTableRequest(IDENTITY, "q", "c", new TableName("shop", table), Map.of());
   }
+
+  @Test
+  void findsADatabaseWhoseNameHasCapitals() {
+    try (MongoClient client = MongoClients.create(MONGO.getReplicaSetUrl())) {
+      client.getDatabase("MixedCase").getCollection("events").insertOne(new Document("a", 1));
+      try {
+        assertEquals(
+            Set.of(new TableName("mixedcase", "events")),
+            Set.copyOf(
+                handler
+                    .doListTables(
+                        allocator, new ListTablesRequest(IDENTITY, "q", "c", "mixedcase", null, -1))
+                    .getTables()));
+      } finally {
+        client.getDatabase("MixedCase").drop();
+      }
+    }
+  }
 }

@@ -30,12 +30,13 @@ import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Aggregates;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.apache.arrow.vector.types.pojo.Field;
 import org.apache.arrow.vector.types.pojo.Schema;
 import org.jetbrains.annotations.Nullable;
@@ -104,13 +105,13 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
     return connections.getOrCreate(resolveWithDefaultCredentials(connectionTemplate(request)));
   }
 
+  private static Stream<String> userCollections(MongoDatabase database) {
+    return database.listCollectionNames().into(new ArrayList<>()).stream()
+        .filter(name -> !name.startsWith("system."));
+  }
+
   private List<String> collectionsOf(MongoDatabase database, String table) {
-    Set<String> names = new TreeSet<>();
-    database.listCollectionNames().into(new ArrayList<>()).stream()
-        .filter(name -> !name.startsWith("system."))
-        .filter(name -> globs.belongsTo(table, name))
-        .forEach(names::add);
-    return List.copyOf(names);
+    return userCollections(database).filter(name -> globs.belongsTo(table, name)).sorted().toList();
   }
 
   @Override
@@ -132,18 +133,14 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
 
   @Override
   public ListTablesResponse doListTables(BlockAllocator allocator, ListTablesRequest request) {
-    Set<String> tables = new TreeSet<>();
-    client(request)
-        .getDatabase(request.getSchemaName())
-        .listCollectionNames()
-        .into(new ArrayList<>())
-        .stream()
-        .filter(name -> !name.startsWith("system."))
-        .forEach(name -> tables.add(globs.tableFor(name)));
-    return new ListTablesResponse(
-        request.getCatalogName(),
-        tables.stream().map(table -> new TableName(request.getSchemaName(), table)).toList(),
-        null);
+    List<TableName> tables =
+        userCollections(MongoConnectionFactory.database(client(request), request.getSchemaName()))
+            .map(globs::tableFor)
+            .distinct()
+            .sorted()
+            .map(table -> new TableName(request.getSchemaName(), table))
+            .toList();
+    return new ListTablesResponse(request.getCatalogName(), tables, null);
   }
 
   @Override
@@ -169,7 +166,8 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
 
   private Schema inferSchema(GetTableRequest request) {
     String table = request.getTableName().getTableName();
-    MongoDatabase database = client(request).getDatabase(request.getTableName().getSchemaName());
+    MongoDatabase database =
+        MongoConnectionFactory.database(client(request), request.getTableName().getSchemaName());
     SchemaInferrer inferrer = new SchemaInferrer();
     for (String collection : collectionsOf(database, table)) {
       database
@@ -206,28 +204,29 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
     String source =
         request.getSchema().getCustomMetadata().getOrDefault(SOURCE_TABLE_PROPERTY, table);
     List<String> collections =
-        collectionsOf(client(request).getDatabase(request.getTableName().getSchemaName()), source)
+        collectionsOf(
+                MongoConnectionFactory.database(
+                    client(request), request.getTableName().getSchemaName()),
+                source)
             .stream()
             .filter(name -> mayMatch(name, request.getConstraints().getSummary()))
             .toList();
 
     int count = Math.max(1, Math.min(maxSplits, collections.size()));
-    List<List<String>> groups = new ArrayList<>();
-    for (int i = 0; i < count; i++) {
-      groups.add(new ArrayList<>());
-    }
-    for (int i = 0; i < collections.size(); i++) {
-      groups.get(i % count).add(collections.get(i));
-    }
-
-    Set<Split> splits = new HashSet<>();
-    for (List<String> group : groups) {
-      splits.add(
-          Split.newBuilder(makeSpillLocation(request), makeEncryptionKey())
-              .add(CONNECTION_PROPERTY, connectionTemplate(request))
-              .add(COLLECTIONS_PROPERTY, String.join("\n", group))
-              .build());
-    }
+    Set<Split> splits =
+        IntStream.range(0, count)
+            .mapToObj(
+                offset ->
+                    IntStream.iterate(offset, i -> i < collections.size(), i -> i + count)
+                        .mapToObj(collections::get)
+                        .collect(Collectors.joining("\n")))
+            .map(
+                group ->
+                    Split.newBuilder(makeSpillLocation(request), makeEncryptionKey())
+                        .add(CONNECTION_PROPERTY, connectionTemplate(request))
+                        .add(COLLECTIONS_PROPERTY, group)
+                        .build())
+            .collect(Collectors.toUnmodifiableSet());
     return new GetSplitsResponse(request.getCatalogName(), splits);
   }
 

@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 import org.apache.arrow.vector.types.Types;
 import org.apache.arrow.vector.types.pojo.Field;
 import org.bson.Document;
@@ -71,9 +72,9 @@ public final class MongoRecordHandler extends RecordHandler {
     }
 
     MongoDatabase database =
-        connections
-            .getOrCreate(resolveWithDefaultCredentials(template))
-            .getDatabase(request.getTableName().getSchemaName());
+        MongoConnectionFactory.database(
+            connections.getOrCreate(resolveWithDefaultCredentials(template)),
+            request.getTableName().getSchemaName());
     long remaining =
         request.getConstraints().hasLimit() ? request.getConstraints().getLimit() : Long.MAX_VALUE;
     AtomicLong written = new AtomicLong();
@@ -82,8 +83,10 @@ public final class MongoRecordHandler extends RecordHandler {
         return;
       }
       Map<String, String> derived = globs.valuesOf(collection);
-      Map<String, ValueSet> pushable = new HashMap<>(request.getConstraints().getSummary());
-      pushable.keySet().removeAll(derived.keySet());
+      Map<String, ValueSet> pushable =
+          request.getConstraints().getSummary().entrySet().stream()
+              .filter(entry -> !derived.containsKey(entry.getKey()))
+              .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 
       try (MongoCursor<Document> cursor =
           database

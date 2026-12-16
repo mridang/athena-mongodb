@@ -42,4 +42,18 @@ class TypeUtilsTest {
     Field field = new Field("f", FieldType.nullable(type.getType()), null);
     assertEquals(expected, TypeUtils.coerce(field, value));
   }
+
+  @org.junit.jupiter.api.Test
+  void doesNotWrapValuesThatOverflowTheColumn() {
+    org.junit.jupiter.api.Assertions.assertNull(
+        TypeUtils.coerce(
+            org.apache.arrow.vector.types.pojo.Field.nullable(
+                "n", org.apache.arrow.vector.types.Types.MinorType.INT.getType()),
+            3_000_000_000L));
+    org.junit.jupiter.api.Assertions.assertNull(
+        TypeUtils.coerce(
+            org.apache.arrow.vector.types.pojo.Field.nullable(
+                "n", org.apache.arrow.vector.types.Types.MinorType.BIGINT.getType()),
+            new org.bson.types.Decimal128(new java.math.BigDecimal("99999999999999999999"))));
+  }
 }

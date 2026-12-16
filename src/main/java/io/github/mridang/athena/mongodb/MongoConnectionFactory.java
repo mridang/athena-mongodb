@@ -7,6 +7,8 @@ import com.mongodb.Tag;
 import com.mongodb.TagSet;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoDatabase;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +66,15 @@ public class MongoConnectionFactory implements Resource {
    */
   public synchronized MongoClient getOrCreate(String connectionString) {
     return clients.computeIfAbsent(connectionString, key -> MongoClients.create(settings(key)));
+  }
+
+  /** Finds a database by the name Athena uses for it, which is always lowercase. */
+  static MongoDatabase database(MongoClient client, String name) {
+    return client.getDatabase(
+        client.listDatabaseNames().into(new ArrayList<>()).stream()
+            .filter(candidate -> candidate.equalsIgnoreCase(name))
+            .findFirst()
+            .orElse(name));
   }
 
   MongoClientSettings settings(String connectionString) {
