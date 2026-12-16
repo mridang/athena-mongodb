@@ -47,6 +47,7 @@ class MongoRecordHandlerTest {
 
   private final BlockAllocatorImpl allocator = new BlockAllocatorImpl();
   private long limit = -1;
+  private Map<String, String> passthrough = Map.of();
   private final Schema schema =
       SchemaBuilder.newBuilder()
           .addStringField("name")
@@ -106,6 +107,17 @@ class MongoRecordHandlerTest {
   }
 
   @Test
+  void runsANativeFilter() throws Exception {
+    passthrough =
+        Map.of(
+            "schemaFunctionName", "SYSTEM.QUERY",
+            "DATABASE", "crm",
+            "COLLECTION", "people_1",
+            "FILTER", "{age: {$gt: 30}}");
+    assertEquals(List.of("jack"), namesFor(Map.of()));
+  }
+
+  @Test
   void readsStructs() throws Exception {
     try (Block block = read(Map.of("name", equalTo("kate")))) {
       assertEquals(
@@ -140,7 +152,7 @@ class MongoRecordHandlerTest {
             mock(SecretsManagerClient.class),
             mock(AthenaClient.class),
             new MongoConnectionFactory(Map.of()),
-            Map.of("GLOB_PATTERN", "people_{{tenant}}"));
+            Map.of("GLOB_PATTERN", "people_{{tenant}}", "enable_query_passthrough", "true"));
     Split split =
         Split.newBuilder(
                 S3SpillLocation.newBuilder()
@@ -165,7 +177,7 @@ class MongoRecordHandlerTest {
                     new TableName("crm", "people_tenant"),
                     schema,
                     split,
-                    new Constraints(constraints, List.of(), List.of(), limit, Map.of(), null),
+                    new Constraints(constraints, List.of(), List.of(), limit, passthrough, null),
                     1_000_000L,
                     1_000_000L));
     return response.getRecords();

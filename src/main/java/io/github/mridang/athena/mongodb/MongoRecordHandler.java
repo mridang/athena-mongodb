@@ -10,6 +10,7 @@ import com.mongodb.client.MongoCursor;
 import com.mongodb.client.MongoDatabase;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -25,6 +26,7 @@ public final class MongoRecordHandler extends RecordHandler {
 
   private static final String SOURCE_TYPE = "mongodb";
 
+  private final MongoQueryPassthrough passthrough = new MongoQueryPassthrough();
   private final MongoConnectionFactory connections;
   private final GlobHandler globs;
   private final int batchSize;
@@ -71,10 +73,19 @@ public final class MongoRecordHandler extends RecordHandler {
       return;
     }
 
+    Optional<Map<String, String>> nativeQuery =
+        request.getConstraints().isQueryPassThrough()
+            ? Optional.of(
+                passthrough.verified(
+                    configOptions, request.getConstraints().getQueryPassthroughArguments()))
+            : Optional.empty();
     MongoDatabase database =
         MongoConnectionFactory.database(
-            connections.getOrCreate(resolveWithDefaultCredentials(template)),
-            request.getTableName().getSchemaName());
+            connections.getOrCreate(
+                MongoConnectionFactory.resolve(template, getCachableSecretsManager()::getSecret)),
+            nativeQuery
+                .map(arguments -> arguments.get(MongoQueryPassthrough.DATABASE))
+                .orElseGet(() -> request.getTableName().getSchemaName()));
     long remaining =
         request.getConstraints().hasLimit() ? request.getConstraints().getLimit() : Long.MAX_VALUE;
     AtomicLong written = new AtomicLong();
@@ -91,9 +102,14 @@ public final class MongoRecordHandler extends RecordHandler {
       try (MongoCursor<Document> cursor =
           database
               .getCollection(collection)
-              .find(caseInsensitive ? new Document() : QueryUtils.makeQuery(pushable))
+              .find(
+                  nativeQuery
+                      .map(arguments -> Document.parse(arguments.get(MongoQueryPassthrough.FILTER)))
+                      .orElseGet(
+                          () -> caseInsensitive ? new Document() : QueryUtils.makeQuery(pushable)))
               .projection(caseInsensitive ? null : QueryUtils.makeProjection(request.getSchema()))
-              .batchSize(batchSize)
+              .limit(serverLimit(pushable, remaining - written.get()))
+              .batchSize((int) Math.min(batchSize, remaining - written.get()))
               .iterator()) {
         while (written.get() < remaining && checker.isQueryRunning() && cursor.hasNext()) {
           Map<String, Object> row = asRow(cursor.next(), derived);
@@ -118,6 +134,14 @@ public final class MongoRecordHandler extends RecordHandler {
         }
       }
     }
+  }
+
+  /**
+   * MongoDB can apply the limit itself only if no row can be rejected after it is returned. Zero
+   * means no limit.
+   */
+  private static int serverLimit(Map<String, ValueSet> pushable, long remaining) {
+    return pushable.isEmpty() && remaining <= Integer.MAX_VALUE ? (int) remaining : 0;
   }
 
   private Map<String, Object> asRow(Document document, Map<String, String> derived) {

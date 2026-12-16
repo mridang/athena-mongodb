@@ -17,7 +17,8 @@ connector also supports multi-tenant collections: collections such as
 - Encrypted spill to S3 for large results
 - Optional reads from replica set members in the same availability zone
 - Java 25 runtime on arm64, with Lambda SnapStart
-- Snappy, zlib and Zstandard wire compression
+- Zstandard, Snappy or zlib wire compression, on by default
+- Native MongoDB filters through query passthrough
 
 ## Deploying
 
@@ -89,6 +90,18 @@ Set these as environment variables on the Lambda function.
 | `MONGO_QUERY_BATCH_SIZE`        | `1000`  | Documents fetched from MongoDB in each batch.                   |
 | `AZ_TAG_KEY`                    |         | Replica set tag that holds the availability zone ID.            |
 | `disable_projection_and_casing` | `false` | Match Glue columns to document fields without regard to case.   |
+
+## Native queries
+
+Set `enable_query_passthrough` to `true` to run a MongoDB filter as it is. This
+is off by default, because a filter can contain server-side JavaScript.
+
+```sql
+SELECT * FROM TABLE(my_catalog.system.query(
+  DATABASE => 'shop',
+  COLLECTION => 'orders_42',
+  FILTER => '{total: {$gt: 100}}'))
+```
 
 ## Schemas
 

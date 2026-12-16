@@ -25,6 +25,7 @@ import com.amazonaws.athena.connector.lambda.metadata.optimizations.DataSourceOp
 import com.amazonaws.athena.connector.lambda.metadata.optimizations.OptimizationSubType;
 import com.amazonaws.athena.connector.lambda.metadata.optimizations.pushdown.LimitPushdownSubType;
 import com.amazonaws.athena.connector.lambda.security.EncryptionKeyFactory;
+import com.google.common.collect.ImmutableMap;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Aggregates;
@@ -59,6 +60,7 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
   private static final TableFilter TABLE_FILTER =
       table -> table.parameters().containsKey(METADATA_FLAG);
 
+  private final MongoQueryPassthrough passthrough = new MongoQueryPassthrough();
   private final MongoConnectionFactory connections;
   private final GlobHandler globs;
   private final int sampleSize;
@@ -102,11 +104,17 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
   }
 
   private MongoClient client(MetadataRequest request) {
-    return connections.getOrCreate(resolveWithDefaultCredentials(connectionTemplate(request)));
+    return connections.getOrCreate(
+        MongoConnectionFactory.resolve(
+            connectionTemplate(request), getCachableSecretsManager()::getSecret));
   }
 
   private static Stream<String> userCollections(MongoDatabase database) {
-    return database.listCollectionNames().into(new ArrayList<>()).stream()
+    return database
+        .listCollectionNames()
+        .authorizedCollections(true)
+        .into(new ArrayList<>())
+        .stream()
         .filter(name -> !name.startsWith("system."));
   }
 
@@ -117,10 +125,14 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
   @Override
   public GetDataSourceCapabilitiesResponse doGetDataSourceCapabilities(
       BlockAllocator allocator, GetDataSourceCapabilitiesRequest request) {
-    Map.Entry<String, List<OptimizationSubType>> limit =
+    ImmutableMap.Builder<String, List<OptimizationSubType>> capabilities = ImmutableMap.builder();
+    capabilities.put(
         DataSourceOptimizations.SUPPORTS_LIMIT_PUSHDOWN.withSupportedSubTypes(
-            LimitPushdownSubType.INTEGER_CONSTANT);
-    return new GetDataSourceCapabilitiesResponse(request.getCatalogName(), Map.ofEntries(limit));
+            LimitPushdownSubType.INTEGER_CONSTANT));
+    if (MongoQueryPassthrough.enabled(configOptions)) {
+      passthrough.addQueryPassthroughCapabilityIfEnabled(capabilities, configOptions);
+    }
+    return new GetDataSourceCapabilitiesResponse(request.getCatalogName(), capabilities.build());
   }
 
   @Override
@@ -133,23 +145,56 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
 
   @Override
   public ListTablesResponse doListTables(BlockAllocator allocator, ListTablesRequest request) {
-    List<TableName> tables =
+    List<String> names =
         userCollections(MongoConnectionFactory.database(client(request), request.getSchemaName()))
             .map(globs::tableFor)
             .distinct()
             .sorted()
-            .map(table -> new TableName(request.getSchemaName(), table))
             .toList();
-    return new ListTablesResponse(request.getCatalogName(), tables, null);
+    int from =
+        request.getNextToken() == null
+            ? 0
+            : Math.min(names.size(), Integer.parseInt(request.getNextToken()));
+    int to =
+        request.getPageSize() < 0
+            ? names.size()
+            : (int) Math.min(names.size(), (long) from + request.getPageSize());
+    return new ListTablesResponse(
+        request.getCatalogName(),
+        names.subList(from, to).stream()
+            .map(table -> new TableName(request.getSchemaName(), table))
+            .toList(),
+        to < names.size() ? Integer.toString(to) : null);
   }
 
   @Override
   public GetTableResponse doGetTable(BlockAllocator allocator, GetTableRequest request) {
-    Schema schema = glueSchema(allocator, request);
-    if (schema == null) {
-      schema = inferSchema(request);
+    if (request.isQueryPassthrough()) {
+      return doGetQueryPassthroughSchema(allocator, request);
     }
+    Schema glue = glueSchema(allocator, request);
+    String table = request.getTableName().getTableName();
+    MongoDatabase database =
+        MongoConnectionFactory.database(client(request), request.getTableName().getSchemaName());
+    Schema schema =
+        glue != null
+            ? glue
+            : inferSchema(database, collectionsOf(database, table), globs.fieldsOf(table));
     return new GetTableResponse(request.getCatalogName(), request.getTableName(), schema);
+  }
+
+  @Override
+  public GetTableResponse doGetQueryPassthroughSchema(
+      BlockAllocator allocator, GetTableRequest request) {
+    Map<String, String> arguments =
+        passthrough.verified(configOptions, request.getQueryPassthroughArguments());
+    MongoDatabase database =
+        MongoConnectionFactory.database(
+            client(request), arguments.get(MongoQueryPassthrough.DATABASE));
+    return new GetTableResponse(
+        request.getCatalogName(),
+        request.getTableName(),
+        inferSchema(database, List.of(arguments.get(MongoQueryPassthrough.COLLECTION)), Set.of()));
   }
 
   private @Nullable Schema glueSchema(BlockAllocator allocator, GetTableRequest request) {
@@ -164,12 +209,10 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
     }
   }
 
-  private Schema inferSchema(GetTableRequest request) {
-    String table = request.getTableName().getTableName();
-    MongoDatabase database =
-        MongoConnectionFactory.database(client(request), request.getTableName().getSchemaName());
+  private Schema inferSchema(
+      MongoDatabase database, List<String> collections, Set<String> derived) {
     SchemaInferrer inferrer = new SchemaInferrer();
-    for (String collection : collectionsOf(database, table)) {
+    for (String collection : collections) {
       database
           .getCollection(collection)
           .aggregate(List.of(Aggregates.sample(sampleSize)))
@@ -178,10 +221,9 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
     List<Field> fields = inferrer.fields();
     if (fields.isEmpty()) {
       throw new IllegalArgumentException(
-          "No documents found to infer the columns of " + request.getTableName());
+          "No documents found to infer the columns of " + collections);
     }
     SchemaBuilder schema = SchemaBuilder.newBuilder();
-    Set<String> derived = globs.fieldsOf(table);
     fields.stream().filter(field -> !derived.contains(field.getName())).forEach(schema::addField);
     derived.forEach(schema::addStringField);
     return schema.build();
@@ -204,13 +246,19 @@ public final class MongoMetadataHandler extends GlueMetadataHandler {
     String source =
         request.getSchema().getCustomMetadata().getOrDefault(SOURCE_TABLE_PROPERTY, table);
     List<String> collections =
-        collectionsOf(
-                MongoConnectionFactory.database(
-                    client(request), request.getTableName().getSchemaName()),
-                source)
-            .stream()
-            .filter(name -> mayMatch(name, request.getConstraints().getSummary()))
-            .toList();
+        request.getConstraints().isQueryPassThrough()
+            ? List.of(
+                passthrough
+                    .verified(
+                        configOptions, request.getConstraints().getQueryPassthroughArguments())
+                    .get(MongoQueryPassthrough.COLLECTION))
+            : collectionsOf(
+                    MongoConnectionFactory.database(
+                        client(request), request.getTableName().getSchemaName()),
+                    source)
+                .stream()
+                .filter(name -> mayMatch(name, request.getConstraints().getSummary()))
+                .toList();
 
     int count = Math.max(1, Math.min(maxSplits, collections.size()));
     Set<Split> splits =

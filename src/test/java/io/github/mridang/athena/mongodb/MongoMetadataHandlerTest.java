@@ -217,4 +217,59 @@ class MongoMetadataHandlerTest {
       }
     }
   }
+
+  @Test
+  void pagesThroughTables() {
+    com.amazonaws.athena.connector.lambda.metadata.ListTablesResponse first =
+        handler.doListTables(allocator, new ListTablesRequest(IDENTITY, "q", "c", "shop", null, 1));
+    assertEquals(List.of(new TableName("shop", "orders_tenant")), List.copyOf(first.getTables()));
+    com.amazonaws.athena.connector.lambda.metadata.ListTablesResponse second =
+        handler.doListTables(
+            allocator, new ListTablesRequest(IDENTITY, "q", "c", "shop", first.getNextToken(), 1));
+    assertEquals(List.of(new TableName("shop", "users")), List.copyOf(second.getTables()));
+    assertEquals(null, second.getNextToken());
+  }
+
+  @Test
+  void advertisesQueryPassthroughWhenEnabled() {
+    assertEquals(
+        2,
+        handler(Map.of("enable_query_passthrough", "true"))
+            .doGetDataSourceCapabilities(
+                allocator, new GetDataSourceCapabilitiesRequest(IDENTITY, "q", "c"))
+            .getCapabilities()
+            .size());
+  }
+
+  @Test
+  void infersTheSchemaOfAPassthroughQuery() {
+    assertEquals(
+        List.of("_id", "name"),
+        handler(Map.of("enable_query_passthrough", "true"))
+            .doGetTable(allocator, passthroughRequest())
+            .getSchema()
+            .getFields()
+            .stream()
+            .map(Field::getName)
+            .toList());
+  }
+
+  @Test
+  void refusesPassthroughQueriesByDefault() {
+    assertThrows(
+        IllegalArgumentException.class, () -> handler.doGetTable(allocator, passthroughRequest()));
+  }
+
+  private GetTableRequest passthroughRequest() {
+    return new GetTableRequest(
+        IDENTITY,
+        "q",
+        "c",
+        new TableName("system", "query"),
+        Map.of(
+            "schemaFunctionName", "SYSTEM.QUERY",
+            "DATABASE", "shop",
+            "COLLECTION", "users",
+            "FILTER", "{}"));
+  }
 }

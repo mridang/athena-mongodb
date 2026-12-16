@@ -69,4 +69,35 @@ class MongoConnectionFactoryTest {
         ReadPreference.primary(),
         factory(Map.of(), Optional.of("use1-az1")).settings(URI).getReadPreference());
   }
+
+  @Test
+  void compressesByDefault() {
+    assertEquals(
+        List.of("zstd", "snappy", "zlib"),
+        factory(Map.of(), Optional.empty()).settings(URI).getCompressorList().stream()
+            .map(com.mongodb.MongoCompressor::getName)
+            .toList());
+  }
+
+  @Test
+  void keepsTheCompressorFromTheConnectionString() {
+    assertEquals(
+        List.of("zlib"),
+        factory(Map.of(), Optional.empty())
+            .settings(URI + "/?compressors=zlib")
+            .getCompressorList()
+            .stream()
+            .map(com.mongodb.MongoCompressor::getName)
+            .toList());
+  }
+
+  @Test
+  void escapesCredentialsFromSecrets() {
+    String resolved =
+        MongoConnectionFactory.resolve(
+            "mongodb://${db}@localhost:27017",
+            name -> "{\"username\":\"app\",\"password\":\"p@ss/w:rd $1+\"}");
+    assertEquals(
+        "p@ss/w:rd $1+", new String(new com.mongodb.ConnectionString(resolved).getPassword()));
+  }
 }

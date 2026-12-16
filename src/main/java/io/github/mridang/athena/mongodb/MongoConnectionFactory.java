@@ -1,19 +1,29 @@
 package io.github.mridang.athena.mongodb;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mongodb.ConnectionString;
 import com.mongodb.MongoClientSettings;
+import com.mongodb.MongoCompressor;
 import com.mongodb.ReadPreference;
 import com.mongodb.Tag;
 import com.mongodb.TagSet;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.crac.Context;
 import org.crac.Core;
 import org.crac.Resource;
@@ -24,6 +34,9 @@ import org.crac.Resource;
  * availability zone it was restored into.
  */
 public class MongoConnectionFactory implements Resource {
+
+  private static final Pattern SECRET = Pattern.compile("\\$\\{([^}]+)}");
+  private static final ObjectMapper JSON = new ObjectMapper();
 
   static final String AZ_TAG_KEY = "AZ_TAG_KEY";
   static final String AZ_TAG_VALUES = "AZ_TAG_VALUES";
@@ -77,9 +90,48 @@ public class MongoConnectionFactory implements Resource {
             .orElse(name));
   }
 
+  /**
+   * Replaces every {@code ${name}} in a connection string with the credentials held in that secret,
+   * percent-encoded so that characters such as {@code @} and {@code /} cannot change the URI.
+   */
+  static String resolve(String template, UnaryOperator<String> secrets) {
+    return SECRET
+        .matcher(template)
+        .replaceAll(match -> Matcher.quoteReplacement(userInfo(secrets.apply(match.group(1)))));
+  }
+
+  private static String userInfo(String secret) {
+    try {
+      JsonNode json = JSON.readTree(secret);
+      return encode(json, "username") + ":" + encode(json, "password");
+    } catch (IOException e) {
+      // The cause is dropped on purpose: a parser message can quote the secret.
+      throw new UncheckedIOException(new IOException("The secret is not valid JSON"));
+    }
+  }
+
+  private static String encode(JsonNode json, String key) {
+    String value = json.path(key).textValue();
+    if (value == null || value.isEmpty()) {
+      throw new IllegalArgumentException("The secret has no " + key);
+    }
+    return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+  }
+
   MongoClientSettings settings(String connectionString) {
+    ConnectionString parsed = new ConnectionString(connectionString);
     MongoClientSettings.Builder builder =
-        MongoClientSettings.builder().applyConnectionString(new ConnectionString(connectionString));
+        MongoClientSettings.builder().applyConnectionString(parsed);
+    if (parsed.getCompressorList().isEmpty()) {
+      builder.compressorList(
+          List.of(
+              MongoCompressor.createZstdCompressor(),
+              MongoCompressor.createSnappyCompressor(),
+              MongoCompressor.createZlibCompressor()));
+    }
+    if (parsed.getApplicationName() == null) {
+      builder.applicationName("athena-mongodb");
+    }
     String key = env.getOrDefault(AZ_TAG_KEY, "");
     if (!key.isBlank()) {
       zone.get()
