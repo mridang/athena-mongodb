@@ -9,6 +9,7 @@ import com.amazonaws.athena.connector.lambda.records.ReadRecordsRequest;
 import com.mongodb.client.MongoCursor;
 import com.mongodb.client.MongoDatabase;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -89,7 +90,11 @@ public final class MongoRecordHandler extends RecordHandler {
     long remaining =
         request.getConstraints().hasLimit() ? request.getConstraints().getLimit() : Long.MAX_VALUE;
     AtomicLong written = new AtomicLong();
-    for (String collection : collections.split("\n")) {
+    List<String> targets =
+        nativeQuery
+            .map(arguments -> List.of(arguments.get(MongoQueryPassthrough.COLLECTION)))
+            .orElseGet(() -> List.of(collections.split("\n")));
+    for (String collection : targets) {
       if (!checker.isQueryRunning() || written.get() >= remaining) {
         return;
       }
